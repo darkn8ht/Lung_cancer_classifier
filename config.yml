@@ -1,0 +1,46 @@
+# Main Configuration File
+
+paths:
+  # This path is for the preprocessed .npy files
+  lidc_dir: "data/processed/LIDC"
+  # This path is for the raw DICOM files you downloaded
+  raw_lidc_dir: "data/raw_lidc/"
+  
+  save_dir: "saved_models"
+  results_dir: "results"
+  cm_dir: "results/confusion_matrices"
+  gradcam_dir: "results/gradcam_outputs"
+
+preprocessing:
+  # --- YOUR NEW CONSTRAINT IS SET HERE ---
+  n_scans_to_process: 15
+  patch_size: 64
+  hu_min: -1000
+  hu_max: 400
+
+# Model Hyperparameters
+training:
+  batch_size: 8   # Lowered batch size for a very small dataset
+  epochs: 30      # You may need more epochs to learn
+  learning_rate: 0.0001
+  num_workers: 2
+  # Use a fixed seed for reproducible train/val splits
+  seed: 42 
+
+models:
+  # Model name, image size, and (optional) grad-cam target layer
+  resnet18:
+    image_size: 64
+    gradcam_target: "layer4[-1]" # model.layer4[-1]
+  
+  densenet121:
+    image_size: 64
+    gradcam_target: "features.denseblock4" # model.features.denseblock4
+  
+  efficientnet_b0:
+    image_size: 224
+    gradcam_target: "conv_head" # model.conv_head
+
+  vit_tiny_patch16_224:
+    image_size: 224
+    gradcam_target: "blocks[-1].norm1" # model.blocks[-1].norm1

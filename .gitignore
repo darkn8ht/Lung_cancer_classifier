@@ -1,0 +1,35 @@
+# Python virtual environment
+venv/
+/venv/
+*.venv
+.venv
+
+# Python cache
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Data files
+data/raw_lidc/
+data/raw_iqoth/
+data/processed/
+
+# Local configuration files
+pylidc.conf
+.pylidcrc
+
+# Pylidc cache/database
+pylidc.sqlite
+.pylidc/
+*.sqlite
+
+# Results and saved models
+results/
+saved_models/
+
+# VS Code editor settings
+.vscode/
+
+# OS-specific files
+.DS_Store
+Thumbs.db
