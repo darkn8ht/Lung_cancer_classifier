@@ -7,8 +7,7 @@ from sklearn.metrics import accuracy_score, precision_recall_fscore_support
 from tqdm import tqdm
 import os
 
-# Simplified imports:
-from src.data.dataset import LidcPatchDataset
+from src.data.dataset import ImageFileDataset 
 from src.models.common_models import get_model
 
 def train_epoch(model, dataloader, criterion, optimizer, device):
@@ -85,31 +84,28 @@ def run_training(model_name, config, device):
         ]),
     }
     
-    # --- Create the LIDC dataset ---
-    print("Loading LIDC dataset...")
-    full_dataset = LidcPatchDataset(data_dir=config['paths']['lidc_dir'], transform=None)
+    # --- Create the dataset ---
+    print("Loading LIDC 2D dataset...")
+    full_dataset = ImageFileDataset(data_dir=config['paths']['processed_dir'], transform=None)
     
     if len(full_dataset) == 0:
-        print("Error: No data found. Did you run the preprocessing script?")
+        print("Error: No data found in 'data/processed/LIDC/'.")
+        print("Did you run 'python src/data/preprocess.py' first?")
         return
 
     # --- Split the dataset ---
     torch.manual_seed(train_config['seed'])
     
-    # Use 80/20 split
     train_size = int(0.8 * len(full_dataset))
     val_size = len(full_dataset) - train_size
     
-    # Handle the case where 15 patients produce very few nodules
     if train_size == 0 or val_size == 0:
-        print("Error: Dataset is too small to create a train/val split.")
-        print("Please process more scans (e.g., change 'n_scans_to_process' in config.yml).")
+        print(f"Error: Dataset is too small ({len(full_dataset)} images) to create a train/val split.")
         return
         
     train_dataset, val_dataset = random_split(full_dataset, [train_size, val_size])
     
     # Set the correct transforms for the train/val subsets
-    # We must access the .dataset attribute of the Subset object
     train_dataset.dataset.transform = data_transforms['train']
     val_dataset.dataset.transform = data_transforms['val']
     
@@ -124,8 +120,13 @@ def run_training(model_name, config, device):
     criterion = nn.CrossEntropyLoss()
     optimizer = optim.Adam(model.parameters(), lr=train_config['learning_rate'])
     
-    # --- Training Loop ---
+    # --- Training Loop w/ Early Stopping ---
     best_val_acc = 0.0
+    best_val_loss = float('inf') # We want to minimize loss
+    epochs_no_improve = 0
+    
+    # Get patience from config, default to 5 if not specified
+    patience = train_config.get('patience', 5) 
     
     for epoch in range(train_config['epochs']):
         print(f"\n--- Epoch {epoch+1}/{train_config['epochs']} ---")
@@ -137,8 +138,24 @@ def run_training(model_name, config, device):
         print(f"Val Loss: {val_loss:.4f}, Val Acc: {val_acc:.4f}")
         print(f"Precision: {precision:.4f}, Recall: {recall:.4f}, F1-Score: {f1:.4f}")
         
+        # --- Early Stopping & Model Saving Logic ---
+        
+        # We save the model if validation ACCURACY improves
         if val_acc > best_val_acc:
             best_val_acc = val_acc
             save_path = os.path.join(config['paths']['save_dir'], f"{model_name}_best.pth")
             torch.save(model.state_dict(), save_path)
-            print(f"New best model saved to {save_path}")
+            print(f"New best accuracy model saved to {save_path}")
+        
+        # We check for early stopping if validation LOSS does not improve
+        if val_loss < best_val_loss:
+            best_val_loss = val_loss
+            epochs_no_improve = 0
+        else:
+            epochs_no_improve += 1
+            print(f"Epochs with no loss improvement: {epochs_no_improve}/{patience}")
+
+        # Trigger early stopping
+        if epochs_no_improve >= patience:
+            print(f"\n--- Early stopping triggered after {patience} epochs with no improvement on validation loss. ---")
+            break
